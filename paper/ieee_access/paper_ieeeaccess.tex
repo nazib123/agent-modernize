@@ -286,7 +286,7 @@ Prompts were refined iteratively on the benchmark scenarios during development. 
 
 \subsection{RQ1: Behavioral Equivalence}
 
-Table~\ref{tab:rq1} presents per-scenario BER across all six configurations on GPT-4o-mini.
+Table~\ref{tab:rq1} presents per-scenario BER across all six configurations on GPT-4o-mini. (Portions of this section's prose were revised with AI assistance~\cite{devin2025}.)
 
 \begin{table*}[t]
 \caption{Behavioral Equivalence Rate (BER, \%) of the released pipeline (v2) and baselines using GPT-4o-mini. Each cell is the mean across three independently generated gold-standard test suites over one generated program; 11 of 48 cells have $\sigma > 0$ (maximum $\sigma = 38.5$, AM on S4). Bold indicates the highest value in each row.}
@@ -407,7 +407,7 @@ An earlier manual matching on the v1 run reported 92.3\% recall and 90.2\% preci
 \subsection{The BSG as a Trust Boundary}
 \label{sec:bsg-trust}
 
-Separating extraction from synthesis establishes an explicit trust boundary. Without an intermediate specification, an LLM modernization workflow emits target code directly, offering no checkpoint for localizing whether a bug came from misreading legacy code or from generating flawed target code. With the BSG, an engineer can inspect extracted rules and catch omissions before code generation starts, and inspection of the generated services identified binary-encoding mismatches, patch-induced import errors, and stateless API modeling among the observed failures (Table~\ref{tab:rootcause}). BSG extraction recovers 77.6\% of gold-standard rules (84.4\% explicit, 66.7\% implicit), whereas end-to-end BER peaks at 12.4\% (10.2\% for AM itself).
+Separating extraction from synthesis establishes an explicit trust boundary. (Portions of this section's prose were revised with AI assistance~\cite{devin2025}.) Without an intermediate specification, an LLM modernization workflow emits target code directly, offering no checkpoint for localizing whether a bug came from misreading legacy code or from generating flawed target code. With the BSG, an engineer can inspect extracted rules and catch omissions before code generation starts, and inspection of the generated services identified binary-encoding mismatches, patch-induced import errors, and stateless API modeling among the observed failures (Table~\ref{tab:rootcause}). BSG extraction recovers 77.6\% of gold-standard rules (84.4\% explicit, 66.7\% implicit), whereas end-to-end BER peaks at 12.4\% (10.2\% for AM itself).
 
 This separation also clarifies why FB-LLM achieving a slightly higher nominal BER does not eliminate the motivation for an intermediate graph. FB-LLM outputs only code; when it fails on 60\% to 100\% of behavioral tests, practitioners have no structured rule contract to audit, sign off on, or compile. In our study, the demonstrated utility of the BSG is diagnostic and contractual rather than a direct boost to free-form LLM code generation.
 
@@ -428,7 +428,7 @@ The gap between extraction quality (77.6\%) and free-form code generation ($\leq
 \label{sec:threats}
 
 \paragraph{Internal and External Validity.}
-All eight benchmark scenarios are synthetic and authored by a single researcher (Section~\ref{sec:benchmark}), lacking the accumulated workarounds, dead code, and external integrations of production legacy systems. Seven scenarios come from telecommunications and one from banking in COBOL; generalization to other domains, languages, and industrial codebases is untested.
+(Portions of this section's prose were revised with AI assistance~\cite{devin2025}.) All eight benchmark scenarios are synthetic and authored by a single researcher (Section~\ref{sec:benchmark}), lacking the accumulated workarounds, dead code, and external integrations of production legacy systems. Seven scenarios come from telecommunications and one from banking in COBOL; generalization to other domains, languages, and industrial codebases is untested.
 
 \paragraph{Reliability and Experimental Confounds.}
 Reliability is the primary threat to drawing strong comparative rankings from Table~\ref{tab:rq1}. Each configuration generated one program per scenario, and the three evaluation trials resampled only the gold-standard test suites. Identical programs varied by up to 66.7 percentage points across test suites ($\sigma$ up to 38.5), and temperature~0 does not guarantee deterministic LLM sampling across runs. The pipeline results are also confounded with the v1-to-v2 prompt changes (Section~\ref{sec:versions}), which were not isolated experimentally. Small differences between methods and the overall ranking should therefore be treated as provisional until replicated across multiple independent code-generation draws.
@@ -452,7 +452,7 @@ For researchers and practitioners building LLM modernization pipelines, three pr
 %% ============================================================
 \section*{Acknowledgment}
 
-Generative AI tools were used in preparing this work. OpenAI GPT-4o and GPT-4o-mini are evaluated software components within the studied framework and test-generation harness. An AI coding assistant helped implement the FB-LLM baseline and regression-aware selection policy, execute analysis scripts, and revise manuscript prose (specifically in the Results, Discussion, and Threats to Validity sections); OpenAI GPT-4o was earlier used for grammar and formatting edits. The authors designed the study, verified all data, artifacts, and text, and take full responsibility for the manuscript.
+Generative AI tools were used in preparing this work. OpenAI GPT-4o and GPT-4o-mini are evaluated software components within the studied framework and test-generation harness. An AI coding assistant (Devin, Cognition AI~\cite{devin2025}) helped implement the FB-LLM baseline and regression-aware selection policy, execute analysis scripts, and revise manuscript prose (specifically in the Results, Discussion, and Threats to Validity sections, cited therein); OpenAI GPT-4o was earlier used for grammar and formatting edits. The authors designed the study, verified all data, artifacts, and text, and take full responsibility for the manuscript.
 
 %% ============================================================
 \section*{Statements and Declarations}
@@ -535,11 +535,14 @@ N.~Shinn \textit{et al.}, ``Reflexion: Language agents with verbal reinforcement
 \bibitem{mckeeman1998differential}
 W.~McKeeman, ``Differential testing for software,'' \textit{Digital Technical Journal}, vol.~10, no.~1, pp.~100--107, 1998.
 
+\bibitem{devin2025}
+Cognition AI, ``Devin,'' AI software engineering agent, 2025. [Online]. Available: \url{https://devin.ai}
+
 \end{thebibliography}
 
 %% ============================================================
 \begin{IEEEbiographynophoto}{Sheikh Nazib Ahmed}
-is a graduate student with the Department of Computer Science and Engineering, University of Texas at Arlington, Arlington, TX, USA. His research interests include large language models, multi-agent systems, and legacy software modernization.
+received the M.S. degree in business analytics from The University of Texas at Arlington. His research interests include large language models, multi-agent systems, and legacy software modernization.
 \end{IEEEbiographynophoto}
 
 \begin{IEEEbiographynophoto}{Marnim Galib}
