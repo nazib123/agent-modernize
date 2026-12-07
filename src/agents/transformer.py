@@ -6,6 +6,7 @@ implementation that preserves all behavioral contracts.
 
 from __future__ import annotations
 
+import ast
 import json
 import logging
 from typing import Any
@@ -136,6 +137,25 @@ Return the COMPLETE fixed Python file. No explanations, no markdown fences.
 Start directly with the import statements.
 """
 
+SCOPED_REPAIR_PROMPT = """You are an expert software engineer. Regenerate ONE function to fix the
+listed test failures while preserving its existing public signature.
+
+## Function to regenerate
+
+```python
+{fn_source}
+```
+
+## Failures to fix
+
+{failures}
+
+## Output
+
+Return ONLY the replacement function source (the `def`/`async def` block,
+including decorators). No other code, no explanations, no markdown fences.
+"""
+
 
 class ModernizationTransformerAgent(BaseAgent):
     """Generates modern Python/FastAPI implementation from a BSG."""
@@ -183,6 +203,8 @@ class ModernizationTransformerAgent(BaseAgent):
             raw_output = state.get("validator_raw_output", "")
             if raw_output:
                 failures += f"\n\n## Raw pytest output:\n```\n{raw_output[:2000]}\n```"
+            if state.get("nonregression_constraints"):
+                failures += "\n\n" + state["nonregression_constraints"]
 
             current_code = state.get("modern_code", "")
             prompt = PATCH_PROMPT.format(
@@ -212,6 +234,21 @@ class ModernizationTransformerAgent(BaseAgent):
 
         state["modern_code"] = modern_code
         return state
+
+    def regenerate_function(self, fn_name: str, fn_source: str, failures: list[str]) -> str | None:
+        """Regenerate a single function for node-scoped repair. Returns the new
+        function source, or None when the model output is unusable."""
+        prompt = SCOPED_REPAIR_PROMPT.format(
+            fn_source=fn_source, failures="\n".join(failures),
+        )
+        out = self._clean_code_response(self._invoke_llm(prompt))
+        try:
+            tree = ast.parse(out)
+        except SyntaxError:
+            return None
+        if not any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) for n in ast.walk(tree)):
+            return None
+        return out
 
     def _format_failures(self, equiv_report: Any) -> str:
         """Format failed test results into feedback for the LLM."""

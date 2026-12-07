@@ -118,9 +118,15 @@ class EquivalenceValidatorAgent(BaseAgent):
 
         logger.info("[%s] Validating scenario %s", self.agent_name, scenario_id)
 
-        # Step 1: Generate test cases
-        tests = self._generate_tests(bsg, modern_code)
-        state["modern_tests"] = tests
+        # Step 1: Generate test cases. In gate modes the suite is pinned after
+        # the first iteration so pass-sets are comparable across candidates.
+        import src.config as _cfg
+        if _cfg.FEEDBACK_MODE in _cfg.GATE_MODES and state.get("modern_tests"):
+            tests = state["modern_tests"]
+            logger.info("[%s] Reusing pinned test suite (%s mode)", self.agent_name, _cfg.FEEDBACK_MODE)
+        else:
+            tests = self._generate_tests(bsg, modern_code)
+            state["modern_tests"] = tests
 
         # Step 2: Execute tests
         report = self._execute_tests(scenario_id, modern_code, tests)

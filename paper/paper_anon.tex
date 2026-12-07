@@ -34,7 +34,7 @@ Legacy modernization routinely breaks business logic. Most tools and LLM-based a
 
 We present \textit{AgentModernize}, a multi-agent framework that treats modernization as a behavioral preservation problem. Four agents handle extraction, specification, code generation, and validation. The key intermediate artifact, a \textit{Behavioral Specification Graph (BSG)}, forces extracted business logic to be explicit and inspectable before any code is generated.
 
-We evaluated on LegacyModernize-8, eight synthetic COBOL scenarios, under a fair protocol where each method's tests are generated from its own API surface (3 trials, GPT-4o-mini). After an independent regeneration failed to reproduce our initial run, we report the new run as primary: a no-BSG feedback baseline scored the highest mean BER (12.4\%), ahead of the full pipeline (10.2\%), single-prompt (9.7\%), chain-of-thought (6.5\%), no-feedback (3.9\%), and a regression-aware variant (3.3\%). Feedback helped selectively (+22.2, +36.7 points on two scenarios), while Validator-generated tests proved a weak iteration-selection signal. The BSG captured 94.4\% of gold-standard rules at 93.0\% precision against $\leq$13\% end-to-end BER for every method: extraction works, generation is the bottleneck. We conclude the BSG's value is as an inspectable, compilable specification artifact---required for enterprise estates too large for any prompt---not as a BER multiplier, and that single-generation-draw results in this domain are unreliable.
+We evaluated on LegacyModernize-8, eight synthetic COBOL scenarios, under a fair protocol where each method's tests are generated from its own API surface (one program per method, three test suites, GPT-4o-mini). After an independent regeneration failed to reproduce our initial run, we report the new run as primary: a no-BSG feedback baseline scored the highest mean BER (12.4\%), ahead of the full pipeline (10.2\%), single-prompt (9.7\%), chain-of-thought (6.5\%), no-feedback (3.9\%), and a regression-aware variant (3.3\%). Feedback produced one reliable gain (+36.7 points); a second apparent gain was test-sampling noise, and Validator-generated tests proved a weak iteration-selection signal. Under one-to-one semantic matching, the BSG captured 77.6\% of gold-standard rules at equal precision---far above the $\leq$12.4\% end-to-end BER of every method: extraction is comparatively strong, generation is the bottleneck. We conclude the BSG's value is as an inspectable, compilable specification artifact---required for enterprise estates too large for any prompt---not as a BER multiplier, and that single-generation-draw results in this domain are unreliable.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -52,9 +52,9 @@ Large Language Models can parse legacy code, reason about intent, and generate m
 
 Our approach, \textit{AgentModernize}, decomposes modernization into four agent-handled phases---a \textbf{Legacy Analyzer} extracting explicit and implicit rules, a \textbf{Specification Generator} encoding them as \textit{Behavioral Specification Graphs (BSGs)} with pre/post-conditions and invariants, a \textbf{Modernization Transformer} generating services from the BSG, and an \textbf{Equivalence Validator} generating BSG-derived pytest suites and feeding failures back for iterative correction.
 
-The BSG acts as a ``glass box'' between legacy understanding and modern generation: extracted business logic is explicit and inspectable before any code is written, and divergences trigger targeted correction rather than full re-generation. As our evaluation shows (Table~\ref{tab:rq4}), the decomposition improves extraction fidelity, but its benefit over a simple feedback loop does not hold on every scenario or on every generation pass.
+The BSG acts as a ``glass box'' between legacy understanding and modern generation: extracted business logic is explicit and inspectable before any code is written, and divergences trigger targeted correction rather than full re-generation. As our evaluation shows (Tables~\ref{tab:rq1} and~\ref{tab:rq5}), the specification captures most gold-standard rules, but the decomposition's benefit over a simple feedback loop does not hold on every scenario or on every generation pass.
 
-We evaluate on LegacyModernize-8, a benchmark of eight synthetic scenarios covering telecom and banking modernization, measuring behavioral equivalence rate and business rule preservation against single-prompt and chain-of-thought LLM baselines. With GPT-4o-mini, a feedback-only baseline without the BSG achieves the highest mean BER (12.4\%), with AgentModernize close behind (10.2\%); feedback helps on some scenarios and regresses others, and a second independent generation pass produced substantially different absolute numbers than our first---a methodological finding we report rather than smooth over.
+We evaluate on LegacyModernize-8, a benchmark of eight synthetic scenarios covering telecom and banking modernization, measuring behavioral equivalence against single-prompt, chain-of-thought, and feedback-only LLM baselines. With GPT-4o-mini, the feedback-only baseline achieves the highest mean BER (12.4\%), with AgentModernize close behind (10.2\%); feedback reliably helps on only one scenario, and a second independent generation pass produced substantially different absolute numbers than our first---a methodological finding we report rather than smooth over.
 
 \subsection{Contributions}
 
@@ -64,7 +64,7 @@ Our contributions are:
     \item A \textbf{multi-agent framework} that decomposes legacy modernization into extraction, specification, transformation, and validation, with a feedback loop for iterative correction.
     \item \textbf{Behavioral Specification Graphs}, an intermediate representation that captures business rules, pre/post-conditions, data constraints, and control flow dependencies in an inspectable, verifiable form.
     \item An \textbf{automated equivalence checking approach} based on test generation from BSG specifications, plus a regression-aware feedback variant whose evaluation yields an instructive negative result.
-    \item An \textbf{empirical study} on an eight-scenario benchmark with six configurations---including a no-BSG feedback baseline---showing that spec-guided decomposition does not reliably outperform a simple feedback loop at this scale, that BSG extraction is strong (94.4\% recall) while code generation is the bottleneck, and that single-generation-draw results in this domain are unreliable.
+    \item An \textbf{empirical study} on an eight-scenario benchmark with six configurations---including a no-BSG feedback baseline---showing that spec-guided decomposition does not reliably outperform a simple feedback loop at this scale, that BSG extraction captures most gold-standard rules (77.6\% under semantic matching) while code generation is the bottleneck, and that single-generation-draw results in this domain are unreliable.
 \end{itemize}
 
 %% ============================================================
@@ -84,6 +84,7 @@ Formal equivalence is intractable at this scale; practitioners use lighter alter
 
 %% ============================================================
 \section{The AgentModernize Framework}
+\label{sec:framework}
 
 \subsection{Overview}
 
@@ -91,9 +92,9 @@ The framework takes a bundle of legacy artifacts (source code, configuration fil
 
 The pipeline is not purely feed-forward: when the Equivalence Validator (Agent~4) detects behavioral divergences, it feeds specific failure information back to the Modernization Transformer (Agent~3) for targeted correction. This loop runs up to three iterations.
 
-\textbf{LLM Interaction Model.} All four agents use zero-shot prompting with off-the-shelf models via their public APIs. We do not fine-tune, do not use RAG, and do not include few-shot in-context examples. Each agent's prompt is a fixed instruction template plus the current pipeline state. The scenarios in Section~\ref{sec:benchmark} were used during development to iterate on prompt templates, but no model weights are updated and no scenario-specific examples are embedded in prompts at inference time.
+\textbf{LLM Interaction Model.} All four agents use off-the-shelf models via their public APIs with fixed instruction templates plus the current pipeline state; we do not fine-tune and do not use RAG. Prompts embed illustrative examples, and because the scenarios in Section~\ref{sec:benchmark} were used during development to iterate on the templates, a few examples resemble benchmark content (e.g., a validation-endpoint name in the Validator prompt, a tiered-exemption example in the rule extractor)---a residual contamination risk we flag in Section~\ref{sec:threats}. No model weights are updated and no scenario input is embedded at inference time.
 
-\begin{figure}[htbp]
+\begin{figure}[!t]
 \centering
 \resizebox{0.33\textwidth}{!}{%
 \begin{tikzpicture}[
@@ -188,18 +189,19 @@ The four agents are orchestrated by a LangGraph directed graph. A shared state o
 
 \subsection{Research Questions}
 
-We evaluate six questions: \textbf{RQ1 (Behavioral Equivalence)}---to what extent does the pipeline preserve behavioral semantics? \textbf{RQ2 (Rule Preservation)}---how effectively are individual business rules preserved end-to-end? \textbf{RQ3 (Residual Failures)}---how many gold-standard tests remain failing, as a proxy for remediation work? \textbf{RQ4 (Component Contribution)}---how much of the result is attributable to the BSG versus to feedback? \textbf{RQ5 (BSG Quality)}---how accurately does the BSG capture the gold rules? \textbf{RQ6 (Model Sensitivity)}---how does quality vary with model capability?
+We ask three questions. \textbf{RQ1 (Behavioral Equivalence):} how much business logic do the generated services preserve? \textbf{RQ2 (Component Contribution):} how much of the outcome is attributable to the BSG, to feedback, and to the iteration-selection policy? \textbf{RQ3 (BSG Quality):} how completely and precisely does the BSG capture the gold-standard rules?
 
 \subsection{Benchmark: LegacyModernize-8}
 \label{sec:benchmark}
 
 \textbf{All eight scenarios in LegacyModernize-8 are synthetic}, hand-authored to reflect realistic legacy patterns (COBOL/PL-SQL procedures with embedded business logic, multi-step workflows, and implicit rules in exception handlers and default values) rather than sampled from production codebases. Seven scenarios are drawn from telecommunications and one from banking (S8) to test generalization beyond telecom. Each scenario is a legacy artifact bundle plus a gold-standard behavioral specification curated by a domain expert (AI-assisted drafting, human-reviewed). Table~\ref{tab:benchmark} summarizes them.
 
-\begin{table}[htbp]
+\begin{table}[!t]
 \caption{LegacyModernize-8 Benchmark Scenarios. Rules column gives total (explicit/implicit) gold-standard rules; across the benchmark, 64 of 106 are explicit.}
 \label{tab:benchmark}
 \centering
-\footnotesize
+\scriptsize
+\setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}clllcc@{}}
 \toprule
 \textbf{ID} & \textbf{Scenario} & \textbf{Domain} & \textbf{Complexity} & \textbf{Rules (E/I)} & \textbf{Lines} \\
@@ -218,7 +220,7 @@ S8 & Bank Transactions & Banking & Very High & 15 (8/7) & 400 \\
 
 Each scenario contains explicitly documented rules plus at least three implicit rules inferable only from code patterns; complexity reflects conditional branches, external dependencies, and state transitions. S1--S7 cover telecom: multi-step validation, tiered billing, capacity management, parent--child lifecycles, SLA escalation, discount stacking, and multi-phase migration with rollback. S8 is a banking transaction processor (multi-type transactions, tier limits, overdraft protection, fraud checks, dormant accounts).
 
-\textbf{Gold-Standard Construction.} Each scenario was fixed before any pipeline run: legacy code, a rule specification, and a reference implementation for the fair-evaluation test generator. Rules were LLM-drafted (GPT-4o enumerated candidates from the source), then manually reviewed and filtered by the first author; we kept only rules a naive translation could plausibly get wrong (thresholds, exemptions, state-dependent branches, ordering, cross-field invariants, error policies), removing 4--9 candidates per scenario. Each retained rule is labeled \texttt{explicit} or \texttt{implicit}; single-annotator authorship is a threat (Section~\ref{sec:threats}).
+\textbf{Gold-Standard Construction.} Each scenario comprises legacy code, a rule specification, and a reference implementation used by the fair-evaluation test generator. Rules were LLM-drafted (GPT-4o enumerated candidates from the source), then manually reviewed and filtered by the first author; we kept only rules a naive translation could plausibly get wrong (thresholds, exemptions, state-dependent branches, ordering, cross-field invariants, error policies), removing 4--9 candidates per scenario. Each retained rule is labeled \texttt{explicit} or \texttt{implicit}. The rule lists have not been edited since the artifact's first release; single-annotator authorship remains a threat (Section~\ref{sec:threats}).
 
 \subsection{Metrics}
 
@@ -226,35 +228,16 @@ The primary metric is \textbf{Behavioral Equivalence Rate (BER)}: the fraction o
 
 \subsection{Baselines}
 
-\textbf{B1 --- Single-Prompt (SP-LLM):} one prompt containing the full legacy bundle; no intermediate representation, no verification. \textbf{B2 --- Chain-of-Thought (CoT-LLM):} one prompt with ``analyze, then design, then implement'' instructions. \textbf{B3 --- AM-NoFB:} the full pipeline with feedback disabled. \textbf{B4 --- Feedback-Only (FB-LLM):} single prompt plus the \emph{same} iterative loop as AgentModernize (3-iteration budget, patch-style repair), but no BRI/BSG---repair tests are generated from the legacy code directly. B4 isolates the specification's contribution from feedback's: the ablation missing from the earlier version of this study.
+\textbf{B1 --- Single-Prompt (SP-LLM):} one prompt containing the full legacy bundle; no intermediate representation, no verification. \textbf{B2 --- Chain-of-Thought (CoT-LLM):} one prompt with ``analyze, then design, then implement'' instructions. \textbf{B3 --- AM-NoFB:} the full pipeline with feedback disabled. \textbf{B4 --- Feedback-Only (FB-LLM):} SP-LLM's generation prompt plus the \emph{same} iterative loop as AgentModernize (3-iteration budget, patch-style repair), but no BRI/BSG---repair tests are generated from the legacy code directly. B4 isolates the specification's contribution from feedback's. We also report \textbf{AM-RA}, a regression-aware variant that returns the iteration with the highest Validator pass rate instead of the last.
 
-\subsection{Implementation Details}
+\subsection{Implementation, Versions, and Protocol}
+\label{sec:eval-impl}
 
-All agents use GPT-4o-mini (OpenAI, resolving to snapshot \texttt{gpt-4o-mini-2024-07-18}) as the LLM backend. The pipeline is orchestrated using LangGraph (Python) for stateful execution. Test cases are executed using pytest. Legacy artifacts are written in COBOL/PL-SQL; modernized output targets Python (FastAPI). Temperature is set to 0.2 for extraction/specification agents and 0.0 for code generation and test generation. The feedback loop runs for a maximum of 3 iterations.
+\textbf{Setup.} All agents and baselines use GPT-4o-mini (snapshot \texttt{2024-07-18}); temperature is 0.2 for extraction/specification and 0.0 for code and test generation. The pipeline runs on LangGraph, modernized output targets Python/FastAPI, tests run under pytest, and feedback loops run at most three iterations. Each method produces \emph{one} program per scenario, scored under three independently generated test suites, so a BER cell is one program measured three ways, not a mean over generations. The reported run cost about \$5.
 
-\textbf{Prompt development protocol.} All pipeline and baseline prompts were developed and tuned on S1--S7 before S8 (the banking scenario) was authored; S8 is therefore the only scenario for which prompts had not seen the domain. Gold standards were finalized before the first evaluation run and were never modified afterward. This ordering is disclosed because it means S1--S7 results carry a tuning bias (Section~\ref{sec:threats}).
+\textbf{Pipeline versions.} The reported pipeline (v2) is the released code. It differs from the version behind our initial run (v1, four agents) in three ways: a Systems Analyzer node was added; the Specification Generator and Transformer prompts were revised; and the v2 Transformer prompt instructs byte-offset binary-record I/O (EBCDIC decoding, packed decimals), whereas the v1 prompt targeted JSON/REST services and contained one scenario-specific instruction (an S1 endpoint name) that v2's Transformer omits. SP-LLM and CoT-LLM code is unchanged apart from a path-quoting fix; FB-LLM is new.
 
-\textbf{Generation draws.} Each method produces \emph{one} generated program per scenario; the three evaluation trials re-sample only the generated test suite, not the program. Consequently a BER cell is a single code-generation draw measured three ways, not an average over independent generations (Table~\ref{tab:reproducibility}). We report a second, independent regeneration in Section~\ref{sec:regeneration} and treat it as the primary result because the first pass proved unrepresentative.
-
-\begin{table}[htbp]
-\caption{Reproducibility Details}
-\label{tab:reproducibility}
-\centering
-\footnotesize
-\begin{tabular}{@{}lp{5.6cm}@{}}
-\toprule
-\textbf{Item} & \textbf{Details} \\
-\midrule
-Repository & \url{https://anonymous.4open.science/r/agent-modernize-9CF0/} \\
-Environment & Python 3.11, LangGraph, pytest, OpenAI SDK \\
-Model & GPT-4o-mini (\texttt{-2024-07-18}); temp 0.2 extract / 0.0 gen \\
-Protocol & 1 code draw $\times$ 3 test-generation trials \\
-Run & \texttt{run\_experiment.py}; \texttt{run\_fair\_eval\_existing.py --trials 3} \\
-Output & \texttt{fair\_eval\_summary\_\{sid\}.json}, scenario folders \\
-Cost & $\sim$\$5 for the reported run \\
-\bottomrule
-\end{tabular}
-\end{table}
+\textbf{Development protocol.} Prompts were iterated on the benchmark scenarios during development; S8, the only non-telecom scenario, was added later, but prompts were revised again afterward (v2), so S8 is the least-tuned scenario rather than a verified held-out test.
 
 %% ============================================================
 \section{Results}
@@ -262,13 +245,14 @@ Cost & $\sim$\$5 for the reported run \\
 
 \subsection{RQ1: Behavioral Equivalence}
 
-Table~\ref{tab:rq1} compares behavioral equivalence rates across all scenarios and methods.
+Table~\ref{tab:rq1} reports BER for every configuration and scenario.
 
-\begin{table}[htbp]
-\caption{BER (\%), independent regeneration (GPT-4o-mini). Mean of 3 test-generation trials over one code draw per cell. Largest $\sigma$: 38.5 (AM, S4); 11 of 48 cells have $\sigma>0$. Bold = best per row.}
+\begin{table}[!t]
+\caption{BER (\%) of the released pipeline (v2) and baselines, GPT-4o-mini. Mean of 3 test suites over one program per cell; 11 of 48 cells have $\sigma>0$ (max 38.5, AM on S4). Bold = best per row.}
 \label{tab:rq1}
 \centering
 \scriptsize
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}ccccccc@{}}
 \toprule
 \textbf{Scen.} & \textbf{SP-LLM} & \textbf{CoT-LLM} & \textbf{FB-LLM} & \textbf{NoFB} & \textbf{AM} & \textbf{AM-RA} \\
@@ -288,103 +272,51 @@ Non-zero & 2/8 & 2/8 & 3/8 & 3/8 & 3/8 & 2/8 \\
 \end{tabular}
 \end{table}
 
-Two findings stand out. First, \emph{no method preserves business logic well}: every configuration averages below 13\% BER, and no method is non-zero on more than 3 of 8 scenarios. Second, the specification-guided pipeline does not dominate: the feedback-only baseline FB-LLM---same model, same iteration budget, no BSG---achieves the highest mean BER (12.4\%) and the best single result on the held-out banking scenario S8 (40.0\%). AgentModernize with feedback is close behind (10.2\%) and produces the best single-scenario result in the study (S6, 56.7\%), but S6 is also the only scenario where it clearly benefits: its three non-zero cells are S4, S6, and a 3.0\% result on S2.
+\emph{No configuration preserves business logic well.} Every mean BER is at most 12.4\%, and no configuration is non-zero on more than 3 of 8 scenarios. Taking the best method per scenario, BER peaks at 44.4\% (S1), 6.1\% (S2), 0\% (S3), 22.2\% (S4), 8.3\% (S5), 56.7\% (S6), 0\% (S7), and 40.0\% (S8): a median of 15.3\%, so roughly 85\% of behavioral tests still fail on a typical scenario (suites hold 10--15 tests, occasionally fewer). No method passes any test on S3 or S7; we did not diagnose this, and the cause may lie in the evaluation tests as well as in generation. Because each gold rule maps to one test, passing tests are preserved rules, and the explicit/implicit mix of Table~\ref{tab:benchmark} applies to what is preserved.
 
-\textbf{Feedback helps selectively.} Feedback raises BER on S4 (0.0\%$\rightarrow$22.2\%) and S6 (20.0\%$\rightarrow$56.7\%), both cases where the first iteration had the right endpoint structure but localized errors the Validator's tests could localize. It is neutral or mildly harmful elsewhere: S2 stays flat (3.0\%) and on S5 the 8.3\% no-feedback score is lost entirely.
+\emph{Baseline cells are reliable; pipeline cells mostly are not.} All 7 non-zero baseline cells (SP-, CoT-, FB-LLM) are non-zero under all three test suites, whereas 5 of the 8 non-zero AM-family cells---all outside S6---are non-zero under only one or two. The generated services suggest why: every AgentModernize variant declares between 1 and 35 \texttt{bytes}-typed model fields per scenario, consistent with the byte-oriented v2 prompt, and no baseline declares any. On S8, the longest scenario, FB-LLM (40.0\%), SP-LLM (33.3\%), and CoT-LLM (22.2\%) pass tests while all three AM variants fail all 15, including the happy path.
 
-\textbf{Regression-aware selection fails.} AM-RA retains the iteration with the highest \emph{Validator}-measured pass rate rather than the last iteration. On S6 this policy reverts to iteration~1 (20.0\%) and discards the 56.7\% that feedback reached: the Validator's own suite ranked the weaker program higher because its tests reward agreement with a spec-derived oracle, not with the withheld gold standard. The Validator's signal is too weak to serve as a selection criterion---an instructive negative result about using model-written tests as a proxy quality metric.
+\subsection{RQ2: Component Contribution}
 
-\subsection{Regeneration and Variance}
-\label{sec:regeneration}
+Ranked by mean BER: FB-LLM 12.4, AM 10.2, SP-LLM 9.7, CoT-LLM 6.5, AM-NoFB 3.9, AM-RA 3.3 (Table~\ref{tab:rq1}). FB-LLM shares the pipeline's feedback loop but not its BSG and ranks first; the 2.2-point gap to AM is well below the test-sampling noise measured below, so we claim neither a BSG advantage nor a disadvantage. The comparison is also confounded: FB-LLM uses SP-LLM's generation prompt, not the v2 Transformer prompt (Section~\ref{sec:versions}).
 
-An earlier single-generation run of the identical prompts produced materially higher averages (AM 23.0\%, AM-NoFB 23.9\%, SP-LLM 12.4\%, CoT-LLM 4.5\%). The independent regeneration reported above does not reproduce them: the model is the same dated snapshot, and temperatures are 0.0 for generation, but temperature~0 does not make LLM output deterministic, and each cell contains a single generated program. We therefore treat the initial run as one draw from a wide distribution rather than a refuted figure, and report the fresh run as primary because its artifacts are preserved in the repository. Two observations reinforce this reading: S4's AM cell varies from 0.0\% to 66.7\% across test-generation trials on \emph{the same generated code} ($\sigma=38.5$), and the non-zero-scenario count (2--3 of 8 per method) is within draw-to-draw noise. Single-generation-draw BER comparisons in this domain are unreliable; adequate power requires replicated generation, which we leave to future work (Section~\ref{sec:threats}).
+\textbf{What feedback changed.} Comparing generated programs directly, feedback altered AM's program in all eight scenarios, but BER moved reliably in only one. On S6, BER rose from 20.0\% (iteration~1, identical to the NoFB program) to 56.7\% (50--70\% under all three suites); the diff shows the repair rewrote only the models' field declarations, leaving rule logic untouched. S4's apparent gain (0.0\%$\rightarrow$22.2\%) is noise: AM-RA's program is byte-identical to AM's on S4 yet scored 0.0\% under all three of its suites, while AM scored 66.7\% under one of three. Identical programs thus differ by up to 66.7 points across suites ($\sigma$ up to 38.5), so single-cell differences below roughly 20 points are uninterpretable.
 
-\subsection{RQ2: Business Rule Preservation}
+\textbf{Regression-aware selection.} AM-RA reverted to iteration~1 in two scenarios (Validator pass rates S6: 5.3\% vs.\ 0.0\%; S7: 7.1\% vs.\ 0.0\%) and left the program unchanged in the other six, where its BER differs from AM's only through test sampling (S2, S4). Its lower mean (3.3\% vs.\ 10.2\%) therefore reflects one real effect---S6 fell from 56.7\% to 20.0\%, discarding the repair that worked---plus noise. The Validator's suites were nearly all-failing at those decisions and are written by the same model that wrote the code, so their ranking is plausibly uninformative; a usable selector needs a signal the generator did not produce, without leaking the gold tests into the loop.
 
-Rule composition is given in Table~\ref{tab:benchmark} (64 of 106 rules explicit, 42 implicit). Because each gold-standard rule maps to exactly one generated test, every passing test in Table~\ref{tab:rq1} is a preserved rule; the explicit/implicit mix shows preservation is not confined to documented behavior---e.g., S8's passing rules under FB-LLM include the implicit dormant-account constraint. The highest single-scenario preservation is AM's 56.7\% on S6 (roughly half its tested rules, spanning explicit pricing tiers and the implicit discount-stacking rule); no other method--scenario pair preserves half of a rule set.
+\subsection{Initial Run and Version Change}
+\label{sec:versions}
 
-\subsection{RQ3: Residual Behavioral Failures}
+Our initial run (v1) reported AM 23.0\%, AM-NoFB 23.9\%, SP-LLM 12.4\%, and CoT-LLM 4.5\% mean BER. The reported run reproduces the baselines within 3 points (SP-LLM 9.7\%, CoT-LLM 6.5\%; some cells coincide, e.g., CoT-LLM scores 30.0\% on S6 in both) despite an intervening rewrite of the evaluator, but not the pipeline (AM 10.2\%, AM-NoFB 3.9\%). Because only the pipeline's prompts and agents changed in between (Section~\ref{sec:eval-impl}), the drop is more plausibly a version effect than sampling noise or a harness effect; the \texttt{bytes}-typed outputs above are one visible symptom. We cannot prove this: a controlled re-run of v1 under the current evaluator is future work. The artifact's \texttt{results\_data/} folder holds earlier summaries from other versions and evaluators; the results reported here supersede them.
 
-A framework that preserves more behavior should leave fewer failures for engineers to remediate. Residual failures are the complement of Table~\ref{tab:rq1}: taking the \emph{best} method per scenario, mean BER peaks at 44.4\% (S1), 6.1\% (S2), 0\% (S3), 22.2\% (S4), 8.3\% (S5), 56.7\% (S6), 0\% (S7), and 40.0\% (S8). With suites of 10--15 generated tests per scenario (test counts vary by trial; one S5 suite contained only 2), even the best-case cell leaves roughly 43--100\% of behavioral tests failing---median best-per-scenario BER is 15.3\%, i.e., $\approx$85\% residual failure on a typical scenario. S3 and S7 fail universally under every method. All tested configurations, spec-guided or not, leave the majority of behavioral remediation to engineers on this benchmark.
+\subsection{RQ3: BSG Quality}
 
-\subsection{RQ4: Component Contribution}
+\textbf{Matching protocol.} Extracted and gold rules differ in wording and numbering---each side labels its rules BR-001, BR-002, \ldots\ sequentially, so ID overlap would only measure how many rules were extracted---so we matched them semantically. For each scenario, GPT-4o (temperature~0) mapped every gold rule to the extracted rule, among those carried by BSG nodes, that encodes the same trigger and effect, or to none, with each extracted rule usable once. The matches are not human-verified, and the one-to-one constraint is conservative: a lumped extracted rule (S1's single ``validate product'' rule, which spans several gold rules) matches at most one. An earlier manual matching on the v1 run reported 92.3\% recall and 90.2\% precision; we cannot separate version effects from the stricter protocol.
 
-We compare six configurations to separate the contribution of the BSG from that of the feedback loop. Table~\ref{tab:rq4} summarizes Table~\ref{tab:rq1}.
-
-\begin{table}[htbp]
-\caption{Component Comparison --- Mean BER (\%) and Coverage (Fair Evaluation)}
-\label{tab:rq4}
-\centering
-\footnotesize
-\begin{tabular}{@{}lcc@{}}
-\toprule
-\textbf{Configuration} & \textbf{Avg BER} & \textbf{Non-zero scenarios} \\
-\midrule
-FB-LLM (feedback, no BSG) & \textbf{12.4} & 3/8 \\
-AM (BSG + feedback) & 10.2 & 3/8 \\
-SP-LLM (single prompt) & 9.7 & 2/8 \\
-CoT-LLM (single prompt, CoT) & 6.5 & 2/8 \\
-AM-NoFB (BSG, no feedback) & 3.9 & 3/8 \\
-AM-RA (BSG + regression-aware FB) & 3.3 & 2/8 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-Three findings follow:
-
-\textbf{The BSG is not the differentiator on this benchmark.} Comparing like-for-like pairs isolates the spec's contribution under identical feedback: FB-LLM (12.4\%) exceeds AM (10.2\%), and AM-NoFB (3.9\%) is the weakest feedback-free configuration---below even single-prompt SP-LLM (9.7\%). Whatever benefit the BSG confers to generation in this run is smaller than generation-draw variance and than simply iterating with a feedback loop. We do not claim the BSG hurts; with one generation draw per cell, the 2.2-point gap between FB-LLM and AM is within noise. The supportable claim is narrower and still useful: \emph{at this scale, the BSG is not necessary for the observed BER.}
-
-\textbf{Feedback is the largest single lever---when it works.} AM-NoFB$\rightarrow$AM lifts the mean from 3.9\% to 10.2\% (+6.3 points), entirely driven by S4 (+22.2) and S6 (+36.7). FB-LLM applies the same mechanism without a spec and scores best overall. The Validator's corrections localize and fix point errors (a wrong constant, a missing branch) but cannot repair structural failures like S3's missing orchestration.
-
-\textbf{Iteration selection needs a better signal than self-validation.} AM-RA's regression-aware policy made things worse (3.3\%): on S6 it kept iteration~1 (20.0\%) over the 56.7\% later iteration because the Validator's own tests preferred it. Self-generated tests measure agreement with the generating model's beliefs, not with ground truth; a usable selection signal likely requires held-out or gold-adjacent tests, which introduces a careful-leakage design problem we leave to future work.
-
-\subsection{RQ5: BSG Quality}
-
-Table~\ref{tab:rq5} evaluates the Behavioral Specification Graph as an intermediate representation by measuring how many gold-standard business rules are captured (recall) and what fraction of extracted rules correspond to real rules (precision).
-
-\textbf{Matching Protocol.} Each BSG node carries \texttt{business\_rule\_ids} assigned by the Specification Generator during extraction. For the run reported here we computed precision and recall \emph{automatically} by comparing that ID set against the gold-standard ID set---a fully reproducible metric. An earlier generation pass scored by manual semantic matching (same trigger, same effect, regardless of wording or ID) produced comparable figures (92.3\% recall, 90.2\% precision), so the two protocols agree within a few points.
-
-\begin{table}[htbp]
-\caption{BSG Rule Extraction Quality --- Precision and Recall (\%), automatic ID matching on the reported run}
+\begin{table}[!t]
+\caption{BSG rule extraction under one-to-one semantic matching (GPT-4o judge, not human-verified). Extr.\ = rules carried by BSG nodes; Match = extracted rules matched to a distinct gold rule.}
 \label{tab:rq5}
 \centering
 \footnotesize
 \begin{tabular}{@{}cccccc@{}}
 \toprule
-\textbf{ID} & \textbf{Gold Rules} & \textbf{BSG Rules} & \textbf{Precision} & \textbf{Recall} & \textbf{Missed} \\
+\textbf{ID} & \textbf{Gold} & \textbf{Extr.} & \textbf{Match} & \textbf{Prec. (\%)} & \textbf{Recall (\%)} \\
 \midrule
-S1 & 12 & 17 & 70.6 & \textbf{100.0} & 0 \\
-S2 & 12 & 10 & \textbf{100.0} & 83.3 & 2 \\
-S3 & 14 & 11 & \textbf{100.0} & 78.6 & 3 \\
-S4 & 13 & 13 & \textbf{100.0} & \textbf{100.0} & 0 \\
-S5 & 13 & 13 & \textbf{100.0} & \textbf{100.0} & 0 \\
-S6 & 12 & 15 & 80.0 & \textbf{100.0} & 0 \\
-S7 & 15 & 14 & \textbf{100.0} & 93.3 & 1 \\
-S8 & 15 & 16 & 93.8 & \textbf{100.0} & 0 \\
+S1 & 12 & 17 & 7 & 41.2 & 58.3 \\
+S2 & 12 & 10 & 10 & 100.0 & 83.3 \\
+S3 & 14 & 11 & 10 & 90.9 & 71.4 \\
+S4 & 13 & 13 & 10 & 76.9 & 76.9 \\
+S5 & 13 & 13 & 12 & 92.3 & 92.3 \\
+S6 & 12 & 15 & 11 & 73.3 & 91.7 \\
+S7 & 15 & 14 & 10 & 71.4 & 66.7 \\
+S8 & 15 & 16 & 12 & 75.0 & 80.0 \\
 \midrule
-\textbf{Avg} & 13.3 & 13.6 & \textbf{93.0} & \textbf{94.4} & 0.8 \\
+\textbf{Mean} & 13.3 & 13.6 & 10.3 & \textbf{77.6} & \textbf{77.6} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The BSG captures 94.4\% of gold-standard rules at 93.0\% precision on the reported run, including 100\% recall on the held-out banking scenario S8: extraction quality is not restricted to the telecom domain used during development. The gap between extraction (94.4\% recall) and end-to-end BER (10.2\% for AM) is the paper's central quantitative finding: the bottleneck sits almost entirely in code generation, not in understanding what the legacy system does.
-
-Precision losses are concentrated where the extractor writes additional plausible rules the annotator excluded (S1: 70.6\%, S6: 80.0\%); recall losses are cases of rules buried in nested conditionals (S3 misses 3 of 14). The BRI-to-BSG transfer remained lossless in this run: every rule in the inventory appears on a BSG node.
-
-\subsection{Qualitative Analysis}
-
-\textbf{Held-Out Scenario: S8 (Banking).} The COBOL banking transaction processor (400 lines, 15 rules, the longest scenario) is where simple methods do best: FB-LLM reaches 40.0\% BER, SP-LLM 33.3\%, and CoT-LLM 22.2\%, while all three AgentModernize variants score 0.0\%. S8's self-contained transaction types align well with single-prompt generation, and on this draw the pipeline's generated service failed every test. Notably, the same pipeline run still extracted S8's rules with 100\% recall---extraction and generation decouple entirely here. S8 was authored after the prompts were frozen and is a single scenario, so we treat it as an existence proof that BSG-free methods can win, not a domain claim.
-
-\textbf{Feedback Loop Success (S4, S6).} The two scenarios where feedback clearly earns its cost: S6 rises from 20.0\% (no feedback) to 56.7\%---the highest single result in the study---and S4 from 0.0\% to 22.2\%. In both, iteration~1 had the correct endpoint structure but localized errors (a wrong constant, a missing branch) that the Validator's tests could pinpoint. CoT-LLM's 30.0\% on S6 suggests chain-of-thought decomposition partially captures the pricing logic without any spec artifact.
-
-\textbf{Failure Case (S3).} All methods score 0.0\%: generated code implements the individual validation functions but never wires the dependent steps together---an orchestration gap neither feedback nor BSG decomposition addresses (S7 shows the same pattern).
-
-\subsection{RQ6: Model Sensitivity}
-\label{sec:model-comparison}
-
-A preliminary cross-model probe (GPT-4o, a code-specialized frontier model) on an earlier generation pass suggested the pipeline's benefit shrinks or inverts with stronger models, with single-prompt generation matching or beating pipeline output. However, that probe rests on the same single-generation-draw protocol whose instability Section~\ref{sec:regeneration} documents, and we could not reproduce its mini numbers on regeneration; we therefore omit the per-scenario table rather than report figures we cannot stand behind. Model sensitivity---in particular whether a frontier model's stronger first-pass code reduces the need for either the BSG or feedback---remains an open question requiring replicated generation draws to answer properly.
-
-\textbf{Cost note.} The reported run (8 scenarios, 6 configurations, 3 evaluation trials, 1 generation draw each) cost roughly \$5 on GPT-4o-mini.
+Mean precision and recall are both 77.6\% (Table~\ref{tab:rq5}). S5 is the most balanced (92.3\%/92.3\%), S7 weakest on recall (66.7\%), and S1 weakest on precision (41.2\%: 10 of 17 extracted rules have no gold counterpart; we did not audit whether they are spurious or gold-list omissions). Extraction thus recovers roughly three quarters of the gold rules---far above end-to-end BER (at most 12.4\%)---so the larger loss occurs between specification and running code, though extraction is itself imperfect.
 
 %% ============================================================
 \section{Discussion}
@@ -393,67 +325,49 @@ A preliminary cross-model probe (GPT-4o, a code-specialized frontier model) on a
 \subsection{BSGs as a Trust Boundary}
 \label{sec:bsg-trust}
 
-The BSG was our most-debated design decision and remains the most consequential artifact the pipeline produces---though not for the reason we originally expected. It creates a trust boundary: everything upstream is extraction (noisy, confidence-scored), everything downstream is generation under contract. Without it, the pipeline is a chain of LLM calls with no checkpoint: code comes out, and there is no way to localize where behavior was lost. With it, a reviewer can inspect the specification and catch extraction errors before any code exists---and, as our results show, can also confirm that extraction was \emph{not} the failure point.
+The BSG creates a trust boundary: upstream is extraction (noisy, confidence-scored), downstream is generation under contract. Without it the pipeline is a chain of LLM calls with no checkpoint: code comes out, and there is no way to localize where behavior was lost. With it, a reviewer can inspect the specification and catch extraction errors before any code exists, and our results show where the loss occurred: the BSG captured 77.6\% of gold rules, yet the best mean BER is 12.4\%. That gap locates the bottleneck mostly in generation. It is also why FB-LLM matching the pipeline does not refute the BSG: FB-LLM emits only code, so when it fails there is nothing to inspect, compile, or audit. The BSG's demonstrated value here is diagnostic and contractual, not generative.
 
-The RQ5 results support this design empirically while inverting our original claim: the BSG captures 94.4\% of gold-standard rules at 93.0\% precision, yet end-to-end BER averages 10.2\% for AM. The $\approx$84-point gap between what the spec knows and what the code does confirms that generation, not extraction, is the weak link. This is also why FB-LLM matching the pipeline is not a refutation of the BSG: FB-LLM produces only code, so when it fails there is nothing to inspect, nothing to compile, and nothing to audit. The BSG's demonstrated value in this study is diagnostic and contractual, not generative.
+\subsection{What the Negative Result Does and Does Not Show}
 
-\subsection{When the Feedback Loop Helps}
-\label{sec:feedback-decisive}
+It shows that the released configuration has no demonstrated BER advantage over a feedback loop without a spec, that feedback repaired behavior in one scenario of eight, and that selecting iterations by the Validator's own tests is unreliable. It does \emph{not} show that spec-guided generation is inferior: the pipeline and FB-LLM differ in more than the BSG (the v2 Transformer prompt and its byte-oriented output), and the v1/v2 gap has not been explained by a controlled experiment. Isolating the BSG requires giving AM and FB-LLM the same generation prompt and re-running v1 under the current evaluator; we leave both to future work rather than over-claim from this run.
 
-Feedback is the largest single lever in the study (+6.3 mean points from AM-NoFB to AM) but it is strictly selective: all of the gain comes from S4 (+22.2) and S6 (+36.7), where iteration~1 code had the correct endpoint structure and localized point errors the Validator's tests could pinpoint. Structural failures do not yield to patching: S3 and S7 stay at 0\% under every configuration regardless of iteration count, and S5's modest 8.3\% was lost entirely.
+\subsection{Enterprise Scale and the BSG as Compilation Target}
 
-The AM-RA failure sharpens the lesson. Selecting iterations by Validator-measured pass rate picked a worse program on S6 because the Validator's tests share the generating model's beliefs---a model that writes a bug writes a test that blesses it. Any gating mechanism needs a signal drawn from something the generator did not produce; the withheld gold-standard suite would be ideal but cannot be used at pipeline time without leaking the evaluation into the loop. Designing a leakage-free selection oracle is concrete future work.
+We evaluated scenarios of 216--400 lines (Table~\ref{tab:benchmark}). Enterprise estates---thousands of programs, JCL job streams, CICS transactions, shared copybooks, DB2/IMS dependencies---are orders of magnitude larger, and nothing here validates that scale. But scale is where an intermediate representation stops being optional: no prompt holds an estate, so any approach must decompose, and decomposition needs somewhere for extracted semantics to live. Our Systems Analyzer already records CALL/COPY dependencies and file/DB contracts per program, but a flat per-program spec cannot express cross-module contracts (program~A calls program~B; both share copybook~C). Enterprise use needs hierarchical BSGs that compose module graphs into job-chain and system views, plus incremental processing; the schema supports the pieces, the composition is future work, and we claim nothing for the current pipeline at that scale.
 
-\subsection{Statistical Power}
-
-With $N=8$ scenarios and \emph{one generated program per cell} we cannot make strong statistical claims, and the regeneration in Section~\ref{sec:regeneration} is the practical demonstration: method rankings shifted substantially between two identical-protocol passes. Within the reported run, $\sigma$ across the 3 test-generation trials is 0.0 for 37 of 48 cells; the largest is 38.5 (AM on S4, where the same program scored 0.0\%, 66.7\%, and 0.0\% under three independently generated suites). Two distinct variance sources must not be conflated: test-sampling noise (visible in $\sigma$) and code-generation noise (invisible in $\sigma$, only measurable across generation draws). Our reported figures bound the first; only the regeneration exercises the second. Adequately powered follow-up work needs both replicated generation and a larger benchmark.
-
-\subsection{Comparison Scope}
-
-We compare against LLM baselines rather than commercial modernization tools (IBM Rational, Micro Focus, TSRI; GitHub Copilot's app-modernization agents; Moderne) or agentic coding systems (SWE-Agent~\cite{yang2024sweagent}, OpenHands~\cite{wang2024openhands}). The commercial tools publish no per-rule behavioral preservation metrics, so a head-to-head is infeasible without proprietary access; SWE-Agent and OpenHands target issue resolution in existing codebases rather than legacy modernization, though such an agent could serve as a generation backend inside our Transformer.
-
-The feedback-only baseline (FB-LLM) was the ablation missing from our earlier study, and running it changed the conclusion: it scored the highest mean BER (12.4\%). The pipeline's decomposition is therefore not validated as a BER improvement over the simplest reasonable alternative---a result we report plainly. What the pipeline uniquely provides is the artifact chain (BRI $\rightarrow$ BSG $\rightarrow$ code $\rightarrow$ equivalence report); none of the baselines produce anything inspectable between source and output.
-
-\subsection{What This Approach Cannot Do (Yet)}
-
-We evaluated on scenarios of 216--400 lines (Table~\ref{tab:benchmark}). Enterprise estates---thousands of programs, JCL job streams, CICS transactions, shared copybooks, DB2/IMS dependencies---are orders of magnitude larger, and nothing in this benchmark validates that scale. But scale is also where the BSG stops being optional: no prompt holds an estate, so any approach must decompose, and decomposition requires somewhere for extracted semantics to live. Our Systems Analyzer already extracts CALL/COPY dependencies and file/DB contracts per program, but a flat per-program spec cannot express \emph{cross-module} contracts (program~A CALLs program~B; both share copybook~C). Enterprise application requires hierarchical BSGs that compose module-level graphs into job-chain and system-level views, plus incremental processing---the schema supports the pieces; the composition machinery is future work, and we make no claim the current pipeline handles it.
-
-The same reasoning motivates the longer-term direction we consider most promising: the BSG as a \emph{compilation target}. If extraction is reliable (94.4\% recall) but LLM generation is the bottleneck (10.2\% BER), the natural fix is to replace free-form generation with deterministic compilation from the spec---LLM does the fuzzy extraction it is good at, a compiler produces the code. Our preliminary compiler prototype is not yet evaluated and remains future work.
+The same reasoning motivates the direction we find most promising: the BSG as a \emph{compilation target}. If extraction is comparatively strong but free-form generation is the bottleneck, replace generation with deterministic compilation from the spec---the LLM extracts, a compiler emits code. Our compiler prototype is unevaluated and remains future work.
 
 %% ============================================================
 \section{Threats to Validity}
 \label{sec:threats}
 
-\textbf{Internal/external validity.} All scenarios are synthetic, single-annotator gold standards (Section~\ref{sec:benchmark}); they lack production messiness. We evaluated telecom plus one banking scenario in COBOL/PL-SQL---other domains (healthcare, government) and real codebases remain untested.
+\textbf{Internal/external validity.} All scenarios are synthetic with single-annotator gold standards (Section~\ref{sec:benchmark}) and lack production messiness. We cover telecom plus one banking scenario in COBOL/PL-SQL; other domains and real codebases are untested.
 
-\textbf{Reliability (dominant threat).} Each method generates \emph{one} program per scenario; the 3 trials re-sample only tests, so a cell is one code draw measured three ways. The independent regeneration (Sec.~\ref{sec:regeneration}) shifted rankings materially, and AM-on-S4 varies 0--66.7\% across test samplings on identical code. Temperature~0 does not guarantee determinism. Treat all few-point differences---and even the method ordering---as provisional. Some 0\% cells reflect non-executable output rather than failed logic.
+\textbf{Reliability and confounds (dominant threats).} Each method generates one program per scenario; the three trials re-sample only tests, so a cell is one program measured three ways, and identical programs differ by up to 66.7 points across suites. Temperature~0 does not guarantee determinism. Pipeline results are further confounded with the v1$\rightarrow$v2 change (Section~\ref{sec:versions}), which we did not isolate experimentally. Treat few-point differences, and the method ordering, as provisional. Some 0\% cells may reflect non-conforming rather than wrong logic; we did not diagnose S3 and S7.
 
-\textbf{Construct validity.} Test-based verification shows absence of divergence only for tested paths; formal verification is impractical here.
+\textbf{Construct validity.} Test-based verification shows absence of divergence only on tested paths. BSG-quality scores come from an LLM judge with a conservative one-to-one constraint and no human verification. Evaluation suites are generated by the same model family that generates the code (executed deterministically by pytest, which bounds the bias to coverage and assertion quality), and suite sizes vary.
 
-\textbf{Selection bias.} The first author designed scenarios and gold rules. Prompts were frozen before S8 was authored, making it a held-out probe against prompt--scenario co-evolution, but broader authoring bias remains; an independently authored benchmark would strengthen validity.
-
-\textbf{Model availability and LLM-as-evaluator.} Results cover one model (GPT-4o-mini \texttt{-2024-07-18}); the unreplicated cross-model probe suggested sensitivity (Sec.~\ref{sec:model-comparison}). The same model family also generates the evaluation suites---executed deterministically by pytest, which bounds bias to coverage and assertion quality, but the gold \emph{rules} are human-reviewed while the tests that operationalize them are not.
+\textbf{Selection and development bias.} The first author designed the scenarios and gold rules, and prompts were iterated on the benchmark and revised after S8 was added, so S8 is not a verified held-out set. A few prompts still carry examples resembling benchmark content (Section~\ref{sec:framework}); we did not ablate them. An independently authored benchmark would strengthen validity. Results cover one model (GPT-4o-mini); an earlier cross-model probe was not replicated and is not reported.
 
 %% ============================================================
 \section{Artifact Availability}
+\label{sec:artifact}
 
-The AgentModernize framework implementation, LegacyModernize-8 benchmark scenarios (COBOL/PL/SQL source, gold-standard business rules, and behavioral test suites), BSG schema definitions, evaluation scripts, per-scenario result artifacts, and sample prompts are available at \url{https://anonymous.4open.science/r/agent-modernize-9CF0/}; a de-anonymized link will be provided in the camera-ready version.
+The implementation, LegacyModernize-8 scenarios (COBOL/PL-SQL source and gold-standard rules), BSG schema definitions, evaluation scripts, and per-scenario BER summaries are available at \url{https://anonymous.4open.science/r/agent-modernize-9CF0/}; a de-anonymized link will be provided in the camera-ready version.
 
 %% ============================================================
 \section{AI Use Disclosure}
 
-AI tools (OpenAI GPT-4o) were used for grammar editing and formatting assistance during manuscript preparation. All technical content, experimental design, implementation, evaluation, and analysis were performed by the authors.
+Generative AI tools were used in this work. An AI coding assistant helped implement the FB-LLM baseline and the regression-aware selection policy, run the experiments, write analysis scripts, and revise the manuscript, notably the Results, Discussion, and Threats sections; OpenAI GPT-4o was earlier used for grammar editing and formatting. OpenAI GPT-4o and GPT-4o-mini are also components of the studied system and of its evaluation. The authors defined the study, reviewed the code, data, and text, and take responsibility for all content.
 
 %% ============================================================
 \section{Conclusion}
 
 Legacy modernization is a behavioral preservation problem, not a syntax translation problem. AgentModernize decomposes it into extraction, specification, code generation, and validation, linked by Behavioral Specification Graphs.
 
-Under a fair per-method protocol on GPT-4o-mini---and reporting an independent regeneration after our initial numbers failed to reproduce---no configuration preserves business logic well: all six average below 13\% BER, and the best is a feedback-only baseline without any specification (FB-LLM, 12.4\%). Feedback is the largest single lever but works only on point-error scenarios (S4, S6), and selecting iterations by the Validator's own tests made results worse. The BSG itself is not the problem: it captures 94.4\% of gold-standard rules at 93.0\% precision, including 100\% recall on the held-out banking scenario. The bottleneck sits downstream, in free-form code generation.
+Under a fair per-method protocol, no configuration preserves business logic well (mean BER at most 12.4\%), and a feedback-only baseline without the BSG is nominally best. The result is confounded rather than conclusive: the released pipeline's prompts changed after our initial run (23.0\% mean BER), its outputs carry \texttt{bytes}-typed models no baseline produces, and test sampling alone moves single cells by up to 67 points. Feedback gave one reliable gain (S6), and selecting iterations by the Validator's own tests hurt. The BSG captured 77.6\% of gold rules, well ahead of end-to-end BER, so generation remains the larger bottleneck.
 
-Two conclusions follow. First, for benchmark-scale programs, an explicit spec is not yet justified by BER---a simple feedback loop suffices. Second, and more important for practice, the BSG's value is architectural rather than generative: it is the inspectable, auditable contract that makes extraction failures diagnosable, makes validation possible without trusting the generator, and is the natural compilation target for deterministic code generation. For enterprise estates that no prompt can hold, some such intermediate representation is structurally required; whether ours is the right one at that scale is the question our hierarchical-BSG and BSG-compiler work now targets.
-
-Future work: replicated generation draws to obtain real confidence intervals; a leakage-free iteration-selection oracle; hierarchical BSGs for cross-module contracts; evaluating the BSG-to-code compiler against free-form generation; and a study of whether domain experts trust modernized code more when they can inspect the spec.
+Practically: pin prompt and artifact versions, replicate generation and test sampling before ranking methods, and treat the BSG as an inspectable contract and compilation target, whose value for enterprise estates rests on scale and auditability rather than on the BER evidence here. Future work: re-run v1 under the current evaluator and give AM and FB-LLM a common generation prompt to isolate the BSG; replicated generation draws; a leakage-free iteration-selection signal; hierarchical BSGs; and evaluating a BSG-to-code compiler.
 
 %% ============================================================
 \bibliographystyle{IEEEtran}

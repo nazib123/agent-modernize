@@ -61,6 +61,33 @@ def _transform(state: dict[str, Any]) -> dict[str, Any]:
     if _MODEL_OVERRIDE:
         kwargs["model_name"] = _MODEL_OVERRIDE
     agent = ModernizationTransformerAgent(**kwargs)
+
+    # Node-scoped repair: at repair iterations, try to regenerate only the
+    # function(s) implementing the failing BSG nodes before falling back to
+    # the whole-file patch prompt.
+    if (config.FEEDBACK_MODE == "node_scoped_gate"
+            and state.get("iteration", 0) > 0
+            and state.get("equiv_report") is not None
+            and state.get("bsg") is not None
+            and state.get("modern_code")):
+        from src.agents.repair_gates import BSGNodeScopedRepair
+
+        report = state["equiv_report"]
+        node_ids = [r.bsg_node_id for r in report.results if not r.passed and r.bsg_node_id]
+        failures = [agent._format_failures(report)]
+        if state.get("nonregression_constraints"):
+            failures.append(state["nonregression_constraints"])
+        repairer = BSGNodeScopedRepair(agent.regenerate_function)
+        new_code = repairer.repair(state["modern_code"], node_ids, state["bsg"], failures)
+        if new_code is not None:
+            state["modern_code"] = new_code
+            state["scoped_repair_applied"] = True
+            logger.info("Node-scoped repair spliced %s (iteration %d)",
+                        node_ids, state["iteration"])
+            return state
+        state["scoped_repair_applied"] = False
+        logger.info("Node-scoped repair could not map nodes %s — falling back to patch", node_ids)
+
     return agent.run(state)
 
 
@@ -79,6 +106,31 @@ def _validate(state: dict[str, Any]) -> dict[str, Any]:
             "modern_tests": state.get("modern_tests"),
             "equiv_report": report,
         }
+
+    if report is not None:
+        state.setdefault("passing_history", []).append(
+            sorted(r.test_id for r in report.results if r.passed)
+        )
+
+    if report is not None and config.FEEDBACK_MODE in config.GATE_MODES:
+        from src.agents.repair_gates import MonotonicRegressionGate
+
+        gate: MonotonicRegressionGate = state.setdefault("_gate", MonotonicRegressionGate())
+        decision = gate.step(state["modern_code"], state.get("modern_tests"),
+                             report, state["iteration"])
+        if not decision.accepted:
+            state["modern_code"] = decision.code
+            state["modern_tests"] = gate.best_tests
+            state["nonregression_constraints"] = decision.constraint
+        else:
+            state.pop("nonregression_constraints", None)
+        state["gate_stats"] = {
+            "accepted_repairs": gate.accepted_repairs,
+            "rejected_repairs": gate.rejected_repairs,
+            "best_iteration": gate.best_iteration,
+        }
+        return state
+
     if report is not None and report.behavioral_equivalence_rate > state.get("best_rate", -1.0):
         state["best_rate"] = report.behavioral_equivalence_rate
         state["best_iteration"] = state["iteration"]
@@ -210,6 +262,14 @@ def run_scenario(
             final_state["modern_tests"] = final_state["best_tests"]
             final_state["equiv_report"] = final_state["best_report"]
             final_state["reverted_to_iteration"] = final_state["best_iteration"]
+
+    if config.FEEDBACK_MODE in config.GATE_MODES and final_state.get("_gate") is not None:
+        gate = final_state["_gate"]
+        if gate.best_report is not None and final_state.get("equiv_report") is not gate.best_report:
+            final_state["modern_code"] = gate.best_code
+            final_state["modern_tests"] = gate.best_tests
+            final_state["equiv_report"] = gate.best_report
+            final_state["gate_restored_iteration"] = gate.best_iteration
 
     return final_state
 
