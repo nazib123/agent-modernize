@@ -242,6 +242,7 @@ The primary metric is \textbf{Behavioral Equivalence Rate (BER)}: the percentage
 %% ============================================================
 \section{Results}
 \label{sec:fair-eval}
+Portions of this section's prose were revised with AI assistance~\cite{devin2025}.
 
 \subsection{RQ1: Behavioral Equivalence}
 
@@ -321,6 +322,7 @@ Mean precision and recall are both 77.6\% (Table~\ref{tab:rq5}). S5 is the most 
 %% ============================================================
 \section{Discussion}
 \label{sec:discussion}
+Portions of this section's prose were revised with AI assistance~\cite{devin2025}.
 
 \subsection{BSGs as a Trust Boundary}
 \label{sec:bsg-trust}
@@ -340,6 +342,7 @@ The same reasoning motivates the direction we find most promising: the BSG as a 
 %% ============================================================
 \section{Threats to Validity}
 \label{sec:threats}
+Portions of this section's prose were revised with AI assistance~\cite{devin2025}.
 
 \textbf{Internal/external validity.} All scenarios are synthetic with single-annotator gold standards (Section~\ref{sec:benchmark}) and lack production messiness. We cover telecom plus one banking scenario in COBOL/PL-SQL; other domains and real codebases are untested.
 
@@ -358,7 +361,7 @@ The implementation, LegacyModernize-8 scenarios (COBOL/PL-SQL source and gold-st
 %% ============================================================
 \section{AI Use Disclosure}
 
-Generative AI tools were used in this work. An AI coding assistant helped implement the FB-LLM baseline and the regression-aware selection policy, run the experiments, write analysis scripts, and revise the manuscript, notably the Results, Discussion, and Threats sections; OpenAI GPT-4o was earlier used for grammar editing and formatting. OpenAI GPT-4o and GPT-4o-mini are also components of the studied system and of its evaluation. The authors defined the study, reviewed the code, data, and text, and take responsibility for all content.
+Generative AI tools were used in this work. An AI coding assistant (Devin, Cognition AI~\cite{devin2025}) helped implement the FB-LLM baseline and the regression-aware selection policy, run the experiments, write analysis scripts, and revise the manuscript, notably the Results, Discussion, and Threats sections. OpenAI GPT-4o and GPT-4o-mini are also components of the studied system and of its evaluation. The authors defined the study, reviewed the code, data, and text, and take responsibility for all content.
 
 %% ============================================================
 \section{Conclusion}
@@ -432,6 +435,9 @@ A.~Madaan \textit{et al.}, ``Self-Refine: Iterative refinement with self-feedbac
 
 \bibitem{shinn2023reflexion}
 N.~Shinn \textit{et al.}, ``Reflexion: Language agents with verbal reinforcement learning,'' in \textit{Advances in Neural Information Processing Systems (NeurIPS)}, 2023.
+
+\bibitem{devin2025}
+Cognition AI, ``Devin,'' AI software engineering agent, 2025. [Online]. Available: \url{https://devin.ai}
 
 \end{thebibliography}
 
